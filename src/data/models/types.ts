@@ -116,18 +116,135 @@ export interface Planning {
 export interface NewPlanningInput { kind: PlanningKind; recipientId: string; date: string; dateEnd?: string; lotIds: string[]; activity?: string; documentName?: string; observations?: string; document?: File }
 export interface Recipient { id: string; name: string; subtitle: string }
 
-export interface Application { id: string; lotId: string; lotLabel: string; at: string; product: string; dose: string; areaHa?: number; responsible?: string; note?: string }
-export interface Harvest { lotId: string; lotLabel: string; expectedDate?: string; expectedKg?: number; actualDate?: string; actualKg?: number; source: 'Autoreporte' }
-export interface TimelineItem { at: string; title: string; subtitle: string; badge: 'Inspección oficial' | 'Autoreporte' }
+/* ---------------------------------------------------------- autorreportes del productor (PW03/PW04) */
+/** `Linaje` del backend: inspección oficial (técnico) o autorreporte (productor). */
+export type RecordLineage = 'Inspección oficial' | 'Autoreporte';
 
-export interface LotStatusSummary {
-  lot: Lot; situation: string; situationNote: string; mtd: number; mtdNote: string; concept: string; conceptNote: string;
-  stage: string; stageNote: string; lastApplication: string; lastApplicationNote: string; harvest: string; harvestNote: string;
-  findings: string; findingsNote: string; timeline: TimelineItem[];
+/** Versión vigente de una aplicación (`Aplicacion` del backend). Decimales ya convertidos a número. */
+export interface Application {
+  id: string;              // apli_id (id de la versión)
+  registroId: string;      // apli_registro_id (estable entre versiones)
+  version: number;
+  lotId: string; lotLabel: string;
+  at: string;              // t_observacion (ISO con zona)
+  productId: string | null; product: string;
+  dose: number; doseUnit: string;
+  area: number; areaUnit: string;
+  responsible: string | null; note: string | null;
+  lineage: RecordLineage; capturedAt: string; voided: boolean;
 }
 
-export interface ProducerCropLot { lot: Lot; mtd: number | null; trapRange: string; lastVisit: string; lastApplication: string; expectedHarvest: string }
+/** Versión vigente de una cosecha (`Cosecha` del backend). */
+export interface Harvest {
+  id: string;              // cose_id
+  registroId: string;      // cose_registro_id
+  version: number;
+  lotId: string; lotLabel: string;
+  expectedDate: string; expectedVolume: number;
+  actualDate: string | null; actualVolume: number | null;
+  unit: string;            // símbolo de la unidad del volumen (p. ej. «kg»)
+  method: string | null; note: string | null;
+  lineage: RecordLineage; observedAt: string; voided: boolean;
+}
 
+/** Unidad del catálogo institucional `unidad_medida`. */
+export interface MeasureUnit { id: string; symbol: string; name: string; magnitude: string }
+/** Producto del catálogo `producto_fitosanitario`. */
+export interface ProductOption { id: string; name: string }
+/** Lote seleccionable en los formularios del productor (GET /lotes). */
+export interface LotOption { id: string; name: string; areaHa: number | null }
+
+/** Alta de aplicación. Los decimales viajan como texto normalizado (`"2.5"`) para no perder precisión. */
+export interface NewApplicationInput {
+  registroId: string; lotId: string; observedAt: string;
+  productId?: string; productText?: string;
+  dose: string; doseUnitId: string; area: string; areaUnitId: string;
+  responsibleName: string; note?: string;
+}
+export interface NewHarvestInput {
+  registroId: string; lotId: string; observedAt: string;
+  expectedDate: string; expectedVolume: string; volumeUnitId: string;
+  actualDate?: string; actualVolume?: string; method?: string; note?: string;
+}
+/** Nueva versión de una cosecha: corregir (con cambios) o anular. */
+export interface HarvestVersionInput {
+  registroId: string; expectedVersion: number; action: 'corregir' | 'anular'; reason: string;
+  changes?: { expectedDate?: string; expectedVolume?: string; actualDate?: string | null; actualVolume?: string | null };
+}
+
+/* ---------------------------------------------------------- historial del productor (PW05) */
+/** `EntradaActividad.tipo` del backend. */
+export type ActivityEntryKind = 'vigilancia' | 'aplicacion' | 'cosecha' | 'correccion' | 'hallazgo' | 'etapa';
+/** Entrada del historial (`EntradaActividad`). */
+export interface ActivityEntry {
+  key: string;             // estable para la fila (un mismo registro puede aparecer en varios lotes)
+  registroId: string;
+  kind: ActivityEntryKind;
+  at: string;              // t_observacion (ISO con zona)
+  lotId: string; lotLabel: string;
+  title: string; detail: string | null;
+  author: string; authorRole: string; authorId: string;
+  lineage: RecordLineage;
+}
+/** Filtros que aplica el servidor en GET /actividad. `since`/`until` son instantes ISO con zona. */
+export interface ActivityFilters { lotId?: string; kind?: ActivityEntryKind; lineage?: RecordLineage; since?: string; until?: string }
+
+/* ---------------------------------------------------------- perfil (PW06) */
+/** `PerfilPropio` (GET /yo/perfil). */
+/** Parte general de `CultivoProductor` (GET /productor/cultivo). */
+/* ---------------------------------------------------------- cultivo y estado del lote (PW01/PW02/PW02b) */
+/** `ResultadoConcepto`: concepto de aptitud para exportar. `no_emitido` NO equivale a apto ni a no apto. */
+export type ExportConcept = 'apto' | 'no_apto' | 'no_emitido';
+/** `ResultadoContraste` (RF-024): MTD frente al umbral del programa. */
+export type ThresholdContrast = 'por_debajo_umbral' | 'igual_o_superior_umbral' | 'sin_umbral';
+
+/** `LoteCultivo`. El escenario por lote no viene en este contrato (está en el resumen del lote). */
+export interface CropLot {
+  id: string; name: string;
+  mtd: number | null;                 // MTD más reciente del lote (decimal del servidor, sin redondear)
+  trapRange: string | null;
+  lastVisit: string | null; lastApplication: string | null;
+  expectedHarvest: string | null; expectedVolume: number | null;   // el contrato no trae la unidad del volumen
+  concept: ExportConcept | null;
+}
+/** `CultivoProductor`. `ultimo_mtd` no se usa: el MTD se presenta por lote (decisión del Owner). */
+export interface ProducerCrop {
+  crop: string | null; surveillanceActive: boolean;
+  trapsReviewed: number;              // `lotes_revisados`: trampas revisadas en la última visita de cada lote, sumadas
+  lastVisit: string | null; lastApplication: string | null;
+  lots: CropLot[];
+}
+/** Bloque `productor` de GET /yo/inicio. Su `ultimo_mtd` no se muestra (no hay MTD general entre lotes). */
+export interface ProducerHomeSummary { lots: number; pendingPlannings: number; lastVisit: string | null; dataAsOf: string }
+
+export interface LotMtdPoint {
+  periodId: string; start: string; end: string; mtd: number | null; flies: number; traps: number; exposureDays: number;
+  threshold: number | null; contrast: ThresholdContrast; scenario: string | null;
+}
+/** `ResumenLote`: estado fitosanitario del lote tal como lo calcula el servidor. */
+export interface LotStatus {
+  lotId: string; lotName: string;
+  mtd: number | null; scenario: string | null; threshold: number | null; contrast: ThresholdContrast | null;
+  concept: ExportConcept | null; conceptEffectiveDate: string | null;
+  period: { start: string; end: string; state: string } | null;
+  stage: { derived: string | null; declared: string | null; declaredAt: string | null; discrepancy: boolean };
+  findings: number; inspections: number; inspectionsThisMonth: number; applications: number; readings: number; specimens: number;
+  trapsActive: number; trapsWithCaptures: number;
+  lastVisit: string | null; lastApplication: string | null; lastHarvest: string | null; expectedHarvest: string | null;
+  estimatedYield: number | null; actualYield: number | null; pendingReview: string | null;
+  series: LotMtdPoint[];
+}
+
+/* ---------------------------------------------------------- planificaciones del productor (PW07) */
+/** `Planning` con lo que el productor ve además en el detalle. */
+export interface ProducerPlanning extends Planning {
+  lotNames: string[];       // lotes_descripcion (o códigos si no vienen), mismo orden que lotIds
+  responseNote?: string;    // plan_observacion_respuesta
+  respondedBy?: string;     // respondio
+  createdAt: string;
+}
+export type PlanningInbox = 'recibidas' | 'creadas' | 'todas';
+export interface PlanningFilters { inbox?: PlanningInbox; status?: PlanningStatus }
 export type UserRole = 'Agrónomo' | 'Productor' | 'Técnico' | 'Administrador';
 /** Fila de `v_usuario_admin` (BD v9) traducida a la pantalla. */
 export interface AppUser {

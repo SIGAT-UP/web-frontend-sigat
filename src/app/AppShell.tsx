@@ -6,6 +6,7 @@ import { Bell, ChevronDown, Box, ClipboardCheck, FileBarChart, History, Home, Lo
 import { useAuth } from './auth';
 import { usePageMetaValue, PageMetaProvider } from './pageMeta';
 import { services } from '@/data/services';
+import { rutaNotificacionWeb } from '@/data/http/repositories';
 import { useDataAsOf } from '@/data/hooks';
 import { fNumeric, fShort, fTime } from '@/core/utils/format';
 import { ActiveLotPicker } from './activeLot';
@@ -42,19 +43,21 @@ function Shell() {
   const notes = useQuery({ queryKey: ['notifications', user?.id], queryFn: () => services.notifications.list(), enabled: !!user });
   // El contador lo calcula el servidor: la lista trae solo los más recientes.
   const unreadQuery = useQuery({ queryKey: ['notifications-count', user?.id], queryFn: () => services.notifications.count(), enabled: !!user });
+  const [menuOpen, setMenuOpen] = useState(false);
   if (!user) return null;
   const unread = unreadQuery.data ?? 0;
   const items = MENU[user.role];
   return (
     <div className="flex min-h-screen">
-      <aside className="sticky top-0 flex h-screen w-[218px] shrink-0 flex-col bg-nav px-3 py-4 text-nav-muted" aria-label="Menú principal">
+      {menuOpen && <button aria-label="Cerrar menú" className="fixed inset-0 z-40 bg-black/30 lg:hidden" onClick={() => setMenuOpen(false)} />}
+      <aside className={clsx("fixed inset-y-0 left-0 z-50 flex h-screen w-[218px] shrink-0 flex-col bg-nav px-3 py-4 text-nav-muted transition-transform lg:sticky lg:translate-x-0", menuOpen ? 'translate-x-0' : '-translate-x-full')} aria-label="Menú principal">
         <div className="mb-5 flex items-center gap-2.5 px-2">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white p-1"><img src={isotipo} alt="" className="h-full w-full" /></span>
           <div className="leading-tight"><div className="text-[15px] font-extrabold tracking-wide text-white">SIGAT</div><div className="text-[10px] text-nav-muted">{SUBTITLE[user.role]}</div></div>
         </div>
         <nav className="flex flex-1 flex-col gap-0.5">
           {items.map(i => (
-            <NavLink key={i.to} to={i.to} className={({ isActive }) => clsx('relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-[12.5px] font-medium transition-colors', isActive ? 'bg-brand text-white' : 'hover:bg-nav-raised hover:text-white')}>
+            <NavLink key={i.to} to={i.to} onClick={() => setMenuOpen(false)} className={({ isActive }) => clsx('relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-[12.5px] font-medium transition-colors', isActive ? 'bg-brand text-white' : 'hover:bg-nav-raised hover:text-white')}>
               <i.icon size={15} aria-hidden /> {i.label}
             </NavLink>
           ))}
@@ -62,7 +65,10 @@ function Shell() {
         <button onClick={async () => { await logout(); nav('/login'); }} className="flex items-center gap-2.5 rounded-lg border-t border-white/10 px-3 pt-3 pb-1 text-[12px] text-nav-muted hover:text-white"><LogOut size={14} /> Cerrar sesión</button>
       </aside>
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-line bg-white/95 px-7 py-3 backdrop-blur">
+        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-line bg-white/95 px-4 py-3 backdrop-blur sm:px-7">
+          <button type="button" className="rounded-lg p-2 text-ink-2 hover:bg-surface lg:hidden" aria-label="Abrir menú" onClick={() => setMenuOpen(true)}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+          </button>
           <div className="min-w-0 flex-1"><h1 className="truncate text-[17px] font-bold leading-tight text-ink">{meta.title}</h1>{meta.subtitle && <p className="truncate text-[11px] text-ink-2">{meta.subtitle}</p>}</div>
           {user.role === 'AGRONOMO' && <ActiveLotPicker />}
           {asOf.data && <span className="hidden shrink-0 whitespace-nowrap rounded-full border border-line px-3 py-1 text-[10px] font-medium text-ink-2 md:inline">Datos al {fShort(asOf.data)} · {fTime(asOf.data)}</span>}
@@ -88,7 +94,8 @@ function Shell() {
                       await qc.invalidateQueries({ queryKey: ['notifications'] });
                       await qc.invalidateQueries({ queryKey: ['notifications-count'] });
                     }
-                    if (n.to) nav(n.to);
+                    const to = n.to ?? rutaNotificacionWeb((n as {destino?: {ruta:string; argumento:string|null}|null}).destino ?? null, user.role);
+                    if (to) nav(to);
                   }} className="block w-full rounded-lg px-3 py-2 text-left hover:bg-surface">
                     <div className="flex items-center gap-2"><span className="text-[12px] font-semibold">{n.title}</span>{!n.read && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-danger" aria-label="sin leer" />}</div>
                     <div className="text-[11px] text-ink-2">{n.body}</div><div className="mt-0.5 text-[10px] text-ink-3">{fNumeric(n.at)}</div>

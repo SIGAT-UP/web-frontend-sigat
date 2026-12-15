@@ -187,3 +187,19 @@ describe('httpAdmin.overview y httpAdmin.audit', () => {
     expect(rows[1].user).toBe('Sistema');
   });
 });
+
+
+describe('rutaNotificacionWeb', () => {
+  it('traduce ruta móvil de planificación a web productor', async () => {
+    const { rutaNotificacionWeb } = await import('./repositories');
+    expect(rutaNotificacionWeb({ ruta: '/plannings/detail', argumento: 'abc' }, 'PRODUCTOR')).toBe('/productor/planeaciones/abc');
+  });
+  it('traduce ruta móvil de planificación a web agrónomo según rol', async () => {
+    const { rutaNotificacionWeb } = await import('./repositories');
+    expect(rutaNotificacionWeb({ ruta: '/plannings/detail', argumento: '7' }, 'AGRONOMO')).toBe('/agronomo/planeacion/7');
+  });
+  it('no navega a rutas desconocidas', async () => {
+    const { rutaNotificacionWeb } = await import('./repositories');
+    expect(rutaNotificacionWeb({ ruta: '/pantalla-rara', argumento: '1' }, 'ADMIN')).toBeUndefined();
+  });
+});
