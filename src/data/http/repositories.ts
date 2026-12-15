@@ -405,14 +405,39 @@ interface ApiNotificacion {
   noti_id: number; categoria: string; titulo: string; cuerpo: string; creada_en: string; leida_en: string | null; leida: boolean;
   destino: { ruta: string; argumento: string | null } | null;
 }
-export const toAppNotification = (n: ApiNotificacion): AppNotification => ({
+const RUTAS_WEB_NOTIFICACION: Array<[RegExp, (arg: string | null) => string | undefined]> = [
+  // Móvil: /plannings/detail?id=... (productor) o /plannings/detail?id=... (agronomo/técnico)
+  [/^\/plannings\/detail$/, (arg) => arg ? `/productor/planeaciones/${encodeURIComponent(arg)}` : '/productor/planeaciones'],
+  [/^\/planeacion\b/, (arg) => arg ? `/agronomo/planeacion/${encodeURIComponent(arg)}` : '/agronomo/planeacion'],
+];
+
+export function rutaNotificacionWeb(destino: ApiNotificacion['destino'], role?: Role): string | undefined {
+  if (!destino) return undefined;
+  const { ruta, argumento } = destino;
+  // Ya es una ruta web conocida.
+  if (/^\/(admin|agronomo|productor|tecnico)\b/.test(ruta)) {
+    return argumento ? `${ruta}?id=${encodeURIComponent(argumento)}` : ruta;
+  }
+  // Rutas móviles conocidas -> equivalente web (prioriza el rol actual cuando aplica).
+  if (ruta === '/plannings/detail') {
+    if (role === 'AGRONOMO') return argumento ? `/agronomo/planeacion/${encodeURIComponent(argumento)}` : '/agronomo/planeacion';
+    return argumento ? `/productor/planeaciones/${encodeURIComponent(argumento)}` : '/productor/planeaciones';
+  }
+  for (const [pat, map] of RUTAS_WEB_NOTIFICACION) {
+    if (pat.test(ruta)) return map(argumento);
+  }
+  // Ruta desconocida: no navegar a una pantalla inexistente.
+  return undefined;
+}
+
+export const toAppNotification = (n: ApiNotificacion, role?: Role): AppNotification => ({
   id: String(n.noti_id), title: n.titulo, body: n.cuerpo, at: n.creada_en, read: n.leida,
-  to: n.destino ? (n.destino.argumento ? `${n.destino.ruta}?id=${encodeURIComponent(n.destino.argumento)}` : n.destino.ruta) : undefined,
+  to: rutaNotificacionWeb(n.destino, role),
 });
 
 export const httpNotifications: NotificationRepository = {
   // Los 50 más recientes (primera página): es lo que cabe en el panel de la campana.
-  list: async () => ((await http.get<ApiPagina<ApiNotificacion>>(API.notifications))?.items ?? []).map(toAppNotification),
+  list: async () => ((await http.get<ApiPagina<ApiNotificacion>>(API.notifications))?.items ?? []).map((n) => toAppNotification(n)), 
   count: async () => (await http.get<{ no_leidas: number }>(API.notificationsCount))?.no_leidas ?? 0,
   markRead: async id => { await http.post(API.notificationRead(id)); },
   markAllRead: async () => { await http.post(API.notificationsRead); },
