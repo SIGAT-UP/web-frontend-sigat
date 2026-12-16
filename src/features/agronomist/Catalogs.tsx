@@ -4,13 +4,14 @@ import { Plus, Trash2 } from 'lucide-react';
 import { Badge, Button, Card, ErrorBox, Input, Modal, StateBadge, useToast } from '@/core/ui';
 import { useEffect, useState } from 'react';
 import { usePageMeta } from '@/app/pageMeta';
+import { useAuth } from '@/app/auth';
 import { services } from '@/data/services';
 import { Q } from '@/features/shared/Query';
 import type { CatalogCard } from '@/data/models/types';
 
 export default function Catalogs() {
   usePageMeta('Catálogos', 'Valores de referencia del sistema');
-  const q = useQuery({ queryKey: ['catalogs'], queryFn: () => services.program.catalogs() }); const nav = useNavigate(); const [open, setOpen] = useState<CatalogCard | null>(null);
+  const q = useQuery({ queryKey: ['catalogs'], queryFn: () => services.program.catalogs() }); const nav = useNavigate(); const { user } = useAuth(); const [open, setOpen] = useState<CatalogCard | null>(null);
   return (
     <Q q={q}>{cs => (
       <>
@@ -19,7 +20,7 @@ export default function Catalogs() {
             <Card key={c.id}>
               <div className="flex items-start justify-between"><h3 className="text-[14px] font-semibold">{c.title}</h3><StateBadge s={c.mode} /></div>
               <div className="mt-1 text-[11px] text-ink-2">{c.summary}</div><div className="text-[11px] text-ink-2">{c.detail}</div>
-              <button className="mt-5 text-[12px] font-semibold text-brand" onClick={() => c.id === 'escenarios' ? nav('/agronomo/programa') : setOpen(c)}>{c.action}</button>
+              <button className="mt-5 text-[12px] font-semibold text-brand" onClick={() => c.id === 'escenarios' && user?.role === 'AGRONOMO' ? nav('/agronomo/programa') : setOpen(c)}>{c.action}</button>
             </Card>
           ))}
         </div>

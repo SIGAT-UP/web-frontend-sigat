@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
 import { Button, Card, CardTitle, DataTable, Field, Input, Modal, useToast, ErrorBox } from '@/core/ui';
@@ -30,10 +30,13 @@ export function CartographyList() {
 }
 
 export function CartographyEdit() {
-  usePageMeta('Cartografía', 'Datos básicos de los predios · edición'); const nav = useNavigate(); const qc = useQueryClient(); const toast = useToast(); const lots = useLots();
+  usePageMeta('Cartografía', 'Datos básicos de los predios · edición'); const nav = useNavigate(); const { id } = useParams(); const qc = useQueryClient(); const toast = useToast(); const lots = useLots();
   const q = useQuery({ queryKey: ['farms'], queryFn: () => services.admin.farms() });
   const [f, setF] = useState<Farm | null>(null); const [err, setErr] = useState('');
-  useEffect(() => { if (q.data?.[0]) setF(q.data[0]); }, [q.data]);
+  useEffect(() => {
+    const predio = q.data?.find(p => String(p.id) === String(id));
+    if (predio) setF(predio); else if (q.data) setErr('No se encontró el predio solicitado.');
+  }, [q.data, id]);
   const m = useMutation({ mutationFn: () => services.admin.updateFarm(f!), onSuccess: () => { qc.invalidateQueries({ queryKey: ['farms'] }); qc.invalidateQueries({ queryKey: ['farm'] }); qc.invalidateQueries({ queryKey: ['audit'] }); toast('Predio actualizado.'); nav('/admin/cartografia'); } });
   const save = () => { if (!f!.name.trim()) return setErr('El nombre del predio es obligatorio.'); if (f!.lotCount !== null && (!Number.isInteger(f!.lotCount) || f!.lotCount < 1)) return setErr('La cantidad de lotes debe ser un entero mayor que 0.'); if (f!.extensionHa !== null && f!.extensionHa <= 0) return setErr('La extensión debe ser mayor que 0.'); setErr(''); m.mutate(); };
   const txt = (k: 'code' | 'municipality' | 'department' | 'responsible') => ({ value: f?.[k] ?? '', placeholder: 'Sin definir', onChange: (e: { target: { value: string } }) => setF({ ...f!, [k]: e.target.value || null }) });

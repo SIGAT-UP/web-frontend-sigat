@@ -3,14 +3,10 @@
  * Las reglas de negocio (motivo ≥ 10 caracteres, paridad RN-005, versiones de corrección…)
  * las aplica el backend; las pantallas además validan antes de enviar.
  *
- * CONECTADOS al backend y la BD (traducción API → pantallas en este archivo):
- *   autenticación (`httpAuth`), usuarios (`httpAdmin.users/user/createUser/updateUser/deletePreview/
- *   deleteUser/setUserActive/assignPassword/userFormOptions`), avisos (`httpNotifications`),
- *   predio propio (`/yo/predios`), «datos al» (`/yo/inicio`) y catálogos de solo lectura.
- * PENDIENTES en el backend (responden 501 y las pantallas lo dicen): lotes, trampas, revisiones,
- *   planificación, productor, programa, panel, auditoría, cartografía y edición de catálogos. Las
- *   rutas y cuerpos ya siguen el contrato; al implementarse, escriba aquí la traducción de su
- *   respuesta (nombres de la BD en español) al tipo de `models/types.ts`, como hace `toSessionUser`.
+ * Cierre (16-dic-2026): la traducción API → pantallas cubre autenticación, usuarios, avisos,
+ *   predios, lotes, trampas, revisiones, planificación, productor, programa, panel, auditoría,
+ *   cartografía, edición de catálogos e importación masiva. Un 501 del backend es un hallazgo,
+ *   no un estado esperado; las pantallas muestran el error real.
  */
 import type {
   AuthRepository, LotRepository, ReviewRepository, PlanningRepository, AdminRepository, ProgramRepository, NotificationRepository,
@@ -380,6 +376,12 @@ export const httpAdmin: AdminRepository = {
   assignUserFarm: async (id, input) => toFarmAssignment(await http.post<ApiAsignacionPredio>(API.userFarms(id), toNuevaAsignacionPredio(input))),
   revokeUserFarm: async (id, assignmentId) => { await http.delete(API.userFarm(id, assignmentId)); },
   audit: async filters => (await todas<ApiEntradaAuditoria>(API.admin.audit, filters ? { ...filters } : {})).map(toAuditEntry),
+  importUsers: async csv => {
+    const r = await http.post<{ total: number; creados: number; errores: { fila: number; campo: string; mensaje: string }[] }>(
+      API.admin.importUsers, { contenido: csv },
+    );
+    return { total: r.total, created: r.creados, errors: r.errores.map(e => ({ row: e.fila, field: e.campo, message: e.mensaje })) };
+  },
   farms: async () => (await http.get<ApiPredio[]>(API.farms)).map(toAdminFarm),
   updateFarm: f => http.patch<Farm>(API.farmById(f.id), f),
 };
@@ -396,7 +398,16 @@ export const httpProgram: ProgramRepository = {
     }));
   },
   catalogItems: async id => (await http.get<ApiItemCatalogo[]>(API.catalogItems(id))).map(x => x.descripcion),
-  saveCatalogItems: (id, items) => http.put<CatalogCard>(API.catalogItems(id), { items: items.map(x => x.trim()).filter(Boolean) }),
+  async saveCatalogItems(id, items) {
+    const c = await http.put<{ codigo: string; titulo: string; editable: boolean; total_items: number; resumen: string }>(
+      API.catalogItems(id),
+      { items: items.map(x => x.trim()).filter(Boolean).map(descripcion => ({ descripcion })) },
+    );
+    return {
+      id: c.codigo, title: c.titulo, summary: c.resumen, detail: `${c.total_items} elementos`,
+      mode: c.editable ? 'Editable' : 'Solo lectura', action: c.editable ? 'Editar' : 'Ver',
+    };
+  },
 };
 
 /* ------------------------------------------------------------------ notificaciones */
