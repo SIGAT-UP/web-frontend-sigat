@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { Button, Card } from '@/core/ui';
+import { Button, Card, ErrorBox } from '@/core/ui';
 import { BackLink } from '@/core/ui/PageHeader';
 import { usePageMeta } from '@/app/pageMeta';
 import { useAuth, HOME } from '@/app/auth';
@@ -12,7 +13,12 @@ import { Q } from '@/features/shared/Query';
 export default function Notifications() {
   usePageMeta('Notificaciones', 'Avisos de tu cuenta');
   const { user } = useAuth(); const nav = useNavigate(); const qc = useQueryClient();
+  const [error, setError] = useState<unknown>(null);
   const q = useQuery({ queryKey: ['notifications', user?.id], queryFn: () => services.notifications.list(), enabled: !!user });
+  const marcar = async (accion: () => Promise<void>) => {
+    try { setError(null); await accion(); await refrescar(); }
+    catch (e) { setError(e); }
+  };
 
   async function refrescar() {
     await qc.invalidateQueries({ queryKey: ['notifications'] });
@@ -23,6 +29,7 @@ export default function Notifications() {
   return (
     <div className="space-y-4">
       <BackLink to={HOME[user.role]}>Volver</BackLink>
+      {!!error && <ErrorBox error={error} />}
       <Q q={q}>{rows => {
         const sinLeer = rows.filter(n => !n.read).length;
         return (
@@ -32,7 +39,7 @@ export default function Notifications() {
                 {rows.length} aviso{rows.length === 1 ? '' : 's'}{sinLeer > 0 ? ` · ${sinLeer} sin leer` : ''}
               </h2>
               {sinLeer > 0 && (
-                <Button variant="secondary" onClick={async () => { await services.notifications.markAllRead(); await refrescar(); }}>
+                <Button variant="secondary" onClick={() => void marcar(() => services.notifications.markAllRead())}>
                   Marcar todas como leídas
                 </Button>
               )}
@@ -51,7 +58,7 @@ export default function Notifications() {
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
                     {!n.read && (
-                      <Button variant="secondary" onClick={async () => { await services.notifications.markRead(n.id); await refrescar(); }}>
+                      <Button variant="secondary" onClick={() => void marcar(() => services.notifications.markRead(n.id))}>
                         Marcar como leída
                       </Button>
                     )}

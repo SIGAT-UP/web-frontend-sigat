@@ -38,6 +38,13 @@ describe('integridad del panel único (rutas y menú por rol)', () => {
     }
   });
 
+  it('QA-13 y QA-14: el administrador tiene catálogos e importación masiva', () => {
+    expect(pathSet.has('/admin/catalogos')).toBe(true);
+    expect(pathSet.has('/admin/importaciones')).toBe(true);
+    expect(MENU.ADMIN.some(i => i.to === '/admin/catalogos')).toBe(true);
+    expect(MENU.ADMIN.some(i => i.to === '/admin/importaciones')).toBe(true);
+  });
+
   it('cada rol tiene su ruta de perfil y su prefijo aislado', () => {
     expect(pathSet.has('/admin/perfil')).toBe(true);
     expect(pathSet.has('/agronomo/perfil')).toBe(true);

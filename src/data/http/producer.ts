@@ -334,7 +334,7 @@ export function toNuevaVersionCosecha(v: HarvestVersionInput): ApiNuevaVersion {
 
 /* ------------------------------------------------------------------ repositorio HTTP */
 export const httpProducer: ProducerRepository = {
-  // PW01/PW02: GET /productor/cultivo (501 en `develop` hasta publicar el backend del Sprint 5) y /yo/inicio.
+  // PW01/PW02: GET /productor/cultivo y /yo/inicio (implementados en el backend de cierre).
   crop: async () => toProducerCrop(await http.get<ApiCultivoProductor>(API.producer.lots)),
   home: async () => toProducerHome(await http.get<ApiInicioResumen>(API.auth.home)),
   // PW02b: un lote ajeno o inexistente responde 404 (no se revela si existe).

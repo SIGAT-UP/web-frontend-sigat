@@ -3,26 +3,30 @@
  * Las reglas de negocio (motivo ≥ 10 caracteres, paridad RN-005, versiones de corrección…)
  * las aplica el backend; las pantallas además validan antes de enviar.
  *
- * CONECTADOS al backend y la BD (traducción API → pantallas en este archivo):
- *   autenticación (`httpAuth`), usuarios (`httpAdmin.users/user/createUser/updateUser/deletePreview/
- *   deleteUser/setUserActive/assignPassword/userFormOptions`), avisos (`httpNotifications`),
- *   predio propio (`/yo/predios`), «datos al» (`/yo/inicio`) y catálogos de solo lectura.
- * PENDIENTES en el backend (responden 501 y las pantallas lo dicen): lotes, trampas, revisiones,
- *   planificación, productor, programa, panel, auditoría, cartografía y edición de catálogos. Las
- *   rutas y cuerpos ya siguen el contrato; al implementarse, escriba aquí la traducción de su
- *   respuesta (nombres de la BD en español) al tipo de `models/types.ts`, como hace `toSessionUser`.
+ * Cierre (16-dic-2026): la traducción API → pantallas cubre autenticación, usuarios, avisos,
+ *   predios, lotes, trampas, revisiones, planificación, productor, programa, panel, auditoría,
+ *   cartografía, edición de catálogos e importación masiva. Un 501 del backend es un hallazgo,
+ *   no un estado esperado; las pantallas muestran el error real.
  */
 import type {
   AuthRepository, LotRepository, ReviewRepository, PlanningRepository, AdminRepository, ProgramRepository, NotificationRepository,
 } from '../repositories/contracts';
 import type {
-  SessionUser, Role, UserRole, NewUserInput, UpdateUserInput, UserFarmAssignment, NewFarmAssignmentInput, Farm, Lot, LotControl, Trap, FieldRecord, ActivityItem, HistoryEntry, Planning, Recipient,
-  AppNotification, AppUser, Option, DeletePreview, DeleteResult, AuditEntry, AdminOverview, InspectionProgram, CatalogCard, OwnProfile,
+  SessionUser, Role, UserRole, NewUserInput, UpdateUserInput, UserFarmAssignment, NewFarmAssignmentInput, Farm,
+  AppNotification, AppUser, Option, DeletePreview, DeleteResult, AuditEntry, AdminOverview, CatalogCard, OwnProfile, TrapCreateInput,
 } from '../models/types';
 import { env } from '@/config/env';
 import { http, tokenStore, deviceStore, ApiError } from './client';
 import { API } from './endpoints';
 import { todas, type ApiPagina } from './pagination';
+import { toPlanning, type ApiPlanificacion } from './planning';
+import {
+  toLot, toLotControl, toTrap, toTrapOptions, toHistoryEntry, toActivityItem, toFieldRecordListItem,
+  toFieldRecordDetalle, toRecipient, toInspectionProgram, toNuevaVersionPrograma, lecturaObjetivoId,
+  type ApiLote, type ApiResumenLote, type ApiTrampa, type ApiOpcionesTrampa, type ApiActividadReciente,
+  type ApiEntradaActividad, type ApiRegistroRevision, type ApiRevisionDetalle, type ApiDestinatario,
+  type ApiProgramaInspeccion,
+} from './fieldAdapters';
 
 /** El repositorio del productor y sus adaptadores (contrato ↔ pantallas) viven en `producer.ts`. */
 export { httpProducer } from './producer';
@@ -138,54 +142,146 @@ async function currentFarm(): Promise<Farm> {
 }
 
 /* ------------------------------------------------------------------ lotes y trampas */
+async function trapIdPorCodigo(code: string): Promise<string> {
+  const r = await http.get<{ trampa?: ApiTrampa }>(API.trapByCode(code));
+  if (!r?.trampa?.tram_id) throw new ApiError('No se encontró la trampa en el servidor.', 404);
+  return String(r.trampa.tram_id);
+}
+function cuerpoUbicacion(input: TrapCreateInput) {
+  return {
+    lote_id: Number(input.lotId),
+    ubic_fecha: input.date,
+    vigi_id: input.vigilanceId,
+    tecn_id: input.technicianId,
+    ubic_lat: input.lat,
+    ubic_long: input.lng,
+    ...(input.reference?.trim() ? { ubic_referencia: input.reference.trim() } : {}),
+  };
+}
+
 export const httpLots: LotRepository = {
   farm: currentFarm,
-  list: () => http.get<Lot[]>(API.lots),
-  get: id => http.get<Lot>(API.lot(id)),
-  control: id => http.get<LotControl>(API.lotControl(id)),
-  traps: lotId => http.get<Trap[]>(API.traps, { lote_id: lotId }),
-  recentActivity: lotId => http.get<ActivityItem[]>(API.lotActivity(lotId)),
-  history: lotId => http.get<HistoryEntry[]>(API.lotHistory(lotId)),
-  createTrap: input => http.post<Trap>(API.traps, { ...input, code: input.code.trim() }),
-  async updateTrap(code, input) {
-    const t = await http.get<{ tram_id: number }>(API.trapByCode(code));
-    return http.patch<Trap>(API.trap(String(t.tram_id)), input);
+  list: async () => (await http.get<ApiLote[]>(API.lots, { incluir: 'indicadores' })).map(toLot),
+  get: async id => toLot(await http.get<ApiLote>(API.lot(id))),
+  control: async id => toLotControl(await http.get<ApiResumenLote>(API.lotControl(id))),
+  traps: async lotId => (await http.get<ApiTrampa[]>(API.traps, lotId ? { lote_id: lotId } : undefined)).map(toTrap),
+  recentActivity: async lotId => (await http.get<ApiActividadReciente[]>(API.lotActivity(lotId))).map(toActivityItem),
+  history: async lotId => (await todas<ApiEntradaActividad>(API.lotHistory(lotId))).map(toHistoryEntry),
+  trapOptions: async lotId => toTrapOptions(await http.get<ApiOpcionesTrampa>(API.trapOptions, lotId ? { lote_id: lotId } : undefined)),
+  createTrap: async input => toTrap(await http.post<ApiTrampa>(API.traps, {
+    tram_codigo: input.code.trim(), tipt_id: input.typeId, atra_id: input.attractantId, ubicacion: cuerpoUbicacion(input),
+  })),
+  async updateTrap(idOrCode, input) {
+    const id = /^\d+$/.test(idOrCode) ? idOrCode : await trapIdPorCodigo(idOrCode);
+    const body: Record<string, unknown> = {};
+    if (input.attractantId != null) body.atra_id = input.attractantId;
+    if (input.stateId != null) body.esta_id = input.stateId;
+    if (input.technicianId != null) body.tecn_id_estado = input.technicianId;
+    return toTrap(await http.patch<ApiTrampa>(API.trap(id), body));
   },
-  updateLot: (id, input) => http.patch<Lot>(API.lot(id), input),
+  async relocateTrap(id, input) {
+    await http.post(`${API.trap(id)}/ubicaciones`, cuerpoUbicacion(input));
+    const actualizada = await http.get<ApiTrampa>(API.trap(id));
+    if (!actualizada) throw new ApiError('No se pudo consultar la trampa reubicada.', 404);
+    return toTrap(actualizada);
+  },
+  async updateLot(id, input) {
+    const body: Record<string, unknown> = {};
+    if (input.name !== undefined) body.lote_descripcion = input.name.trim();
+    if (input.areaHa !== undefined) body.lote_area = input.areaHa;
+    return toLot(await http.patch<ApiLote>(API.lot(id), body));
+  },
 };
 
 /* ------------------------------------------------------------------ revisiones */
 export const httpReviews: ReviewRepository = {
-  list: () => http.get<FieldRecord[]>(API.reviews),
-  get: id => http.get<FieldRecord>(API.review(id)),
+  list: async () => {
+    const [abiertas, aceptadas] = await Promise.all([
+      todas<ApiRegistroRevision>(API.reviews),
+      todas<ApiRegistroRevision>(API.reviews, { estado: 'aceptado' }),
+    ]);
+    const porVisita = new Map<string, ApiRegistroRevision>();
+    for (const r of [...abiertas, ...aceptadas]) porVisita.set(r.visi_id, r);
+    return [...porVisita.values()]
+      .map(toFieldRecordListItem)
+      .sort((a, b) => b.observedAt.localeCompare(a.observedAt));
+  },
+  get: async id => toFieldRecordDetalle(await http.get<ApiRevisionDetalle>(API.review(id))),
   async resolve(id, action) {
     if (action.kind === 'confirmar') {
-      const record = await http.get<FieldRecord>(API.review(id));
-      await http.post(API.visitAcceptance(record.visitId ?? id));
-    } else if (action.kind === 'corregir') {
-      await http.post(API.readingCorrections(id), { lect_especimenes: action.captures, motivo: action.reason.trim() });
-    } else {
-      await http.post(API.readingCancellations(id), { motivo: action.reason.trim() });
+      return toFieldRecordDetalle(await http.post<ApiRevisionDetalle>(API.visitAcceptance(id)));
     }
-    return http.get<FieldRecord>(API.review(id));
+    const detalle = await http.get<ApiRevisionDetalle>(API.review(id));
+    const registroId = lecturaObjetivoId(detalle);
+    if (!registroId) throw new ApiError('La visita no tiene lecturas para revisar.', 422);
+    if (action.kind === 'corregir') {
+      await http.post(API.readingCorrections(registroId), { lect_especimenes: action.captures, motivo: action.reason.trim() });
+    } else {
+      await http.post(API.readingCancellations(registroId), { motivo: action.reason.trim() });
+    }
+    return toFieldRecordDetalle(await http.get<ApiRevisionDetalle>(API.review(id)));
   },
 };
 
 /* ------------------------------------------------------------------ planeación */
+async function sha256Hex(data: ArrayBuffer): Promise<string> {
+  if (!globalThis.crypto?.subtle) throw new ApiError('El navegador no permite calcular la huella del archivo (se requiere contexto seguro/HTTPS).', 0);
+  const hash = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+function mimeDocumento(file: File): string {
+  if (file.type && ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'].includes(file.type)) return file.type;
+  const n = file.name.toLowerCase();
+  if (n.endsWith('.doc')) return 'application/msword';
+  if (n.endsWith('.docx')) return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  return 'application/pdf';
+}
+async function subirDocumento(file: File): Promise<string> {
+  const archId = crypto.randomUUID();
+  const mime = mimeDocumento(file);
+  const contenido = await file.arrayBuffer();
+  const hash = await sha256Hex(contenido);
+  await http.post(API.files, {
+    arch_id: archId, arch_clase: 'documento_instruccion', arch_nombre_original: file.name, arch_mime: mime,
+    arch_tamano_bytes: file.size, arch_hash_sha256: hash, arch_t_captura: new Date().toISOString(),
+  });
+  const archivo = await http.putRaw<{ arch_estado?: string; arch_motivo_rechazo?: string | null }>(
+    API.fileContent(archId), contenido, mime,
+  );
+  if (archivo?.arch_estado && archivo.arch_estado !== 'almacenado') {
+    throw new ApiError(archivo.arch_motivo_rechazo || 'El servidor rechazó el documento.', 422);
+  }
+  return archId;
+}
+
 export const httpPlanning: PlanningRepository = {
-  list: () => http.get<Planning[]>(API.plannings),
-  get: id => http.get<Planning>(API.planning(id)),
-  recipients: kind => http.get<Recipient[]>(API.planningRecipients, { tipo: kind }),
-  create(input) {
-    // PENDIENTE (al implementar planificación en el backend): el documento se sube primero por
-    // POST /archivos (URL firmada) y se envía su `arch_id` como `arch_id_documento`.
-    const { document, ...data } = input;
-    if (document) throw new ApiError('La subida del documento de instrucciones aún no está disponible.', 501);
-    return http.post<Planning>(API.plannings, data);
+  list: async () => (await todas<ApiPlanificacion>(API.plannings)).map(toPlanning),
+  get: async id => toPlanning(await http.get<ApiPlanificacion>(API.planning(id))),
+  recipients: async kind => (await http.get<ApiDestinatario[]>(API.planningRecipients, { tipo: kind })).map(toRecipient),
+  async create(input) {
+    let archId: string | undefined;
+    if (input.document) archId = await subirDocumento(input.document);
+    const actividad = (input.activity ?? (input.kind === 'tecnico' ? 'Asignación de actividad' : 'Planeación para productor')).trim();
+    const payload = {
+      usua_id_destinatario: Number(input.recipientId),
+      plan_actividad: actividad.length >= 3 ? actividad : 'Visita de inspección',
+      plan_fecha_inicio: input.date,
+      plan_fecha_fin: input.dateEnd || null,
+      plan_hora_desde: null,
+      plan_hora_hasta: null,
+      plan_observaciones: input.observations?.trim() || null,
+      lote_ids: input.lotIds.map(Number).filter(n => Number.isInteger(n) && n > 0),
+      plan_id_origen: input.originId || null,
+      arch_id_documento: archId ?? null,
+    };
+    return toPlanning(await http.post<ApiPlanificacion>(API.plannings, payload));
   },
-  respond: (id, decision, reason) => decision === 'Aceptada'
-    ? http.post<Planning>(API.planningAccept(id), { observacion: reason?.trim() || undefined })
-    : http.post<Planning>(API.planningReject(id), { motivo: reason?.trim() ?? '' }),
+  respond: async (id, decision, reason) => toPlanning(
+    decision === 'Aceptada'
+      ? await http.post<ApiPlanificacion>(API.planningAccept(id), { observacion: reason?.trim() || null })
+      : await http.post<ApiPlanificacion>(API.planningReject(id), { motivo: reason?.trim() ?? '' }),
+  ),
+  downloadDocument: id => http.getBlob(API.fileContent(id)),
 };
 
 /* ------------------------------------------------------------------ administración: usuarios */
@@ -380,14 +476,33 @@ export const httpAdmin: AdminRepository = {
   assignUserFarm: async (id, input) => toFarmAssignment(await http.post<ApiAsignacionPredio>(API.userFarms(id), toNuevaAsignacionPredio(input))),
   revokeUserFarm: async (id, assignmentId) => { await http.delete(API.userFarm(id, assignmentId)); },
   audit: async filters => (await todas<ApiEntradaAuditoria>(API.admin.audit, filters ? { ...filters } : {})).map(toAuditEntry),
+  importUsers: async csv => {
+    const r = await http.post<{ total: number; creados: number; errores: { fila: number; campo: string; mensaje: string }[] }>(
+      API.admin.importUsers, { contenido: csv },
+    );
+    return { total: r.total, created: r.creados, errors: r.errores.map(e => ({ row: e.fila, field: e.campo, message: e.mensaje })) };
+  },
   farms: async () => (await http.get<ApiPredio[]>(API.farms)).map(toAdminFarm),
-  updateFarm: f => http.patch<Farm>(API.farmById(f.id), f),
+  async updateFarm(f) {
+    const body: Record<string, unknown> = {};
+    if (f.name.trim()) body.pred_nombre = f.name.trim();
+    if (f.code !== undefined) body.pred_codigo = f.code?.trim() || null;
+    if (f.extensionHa != null) body.pred_area = f.extensionHa;
+    return toAdminFarm(await http.patch<ApiPredio>(API.farmById(f.id), body));
+  },
 };
 
 /* ------------------------------------------------------------------ programa y catálogos */
 export const httpProgram: ProgramRepository = {
-  get: async () => http.get<InspectionProgram>(API.program((await currentFarm()).id)),
-  saveNewVersion: async (p, since) => http.post<InspectionProgram>(API.programVersions((await currentFarm()).id), { ...p, vigente_desde: since }),
+  async get() {
+    const farm = await currentFarm();
+    return toInspectionProgram(await http.get<ApiProgramaInspeccion>(API.program(farm.id)), farm.name);
+  },
+  async saveNewVersion(p, since) {
+    const farm = await currentFarm();
+    const r = await http.post<ApiProgramaInspeccion>(API.programVersions(farm.id), toNuevaVersionPrograma(p, since));
+    return toInspectionProgram(r, farm.name);
+  },
   async catalogs() {
     const r = await http.get<{ codigo: string; titulo: string; editable: boolean; total_items: number; resumen: string }[]>(API.catalogs);
     return r.map((c): CatalogCard => ({
@@ -396,7 +511,16 @@ export const httpProgram: ProgramRepository = {
     }));
   },
   catalogItems: async id => (await http.get<ApiItemCatalogo[]>(API.catalogItems(id))).map(x => x.descripcion),
-  saveCatalogItems: (id, items) => http.put<CatalogCard>(API.catalogItems(id), { items: items.map(x => x.trim()).filter(Boolean) }),
+  async saveCatalogItems(id, items) {
+    const c = await http.put<{ codigo: string; titulo: string; editable: boolean; total_items: number; resumen: string }>(
+      API.catalogItems(id),
+      { items: items.map(x => x.trim()).filter(Boolean).map(descripcion => ({ descripcion })) },
+    );
+    return {
+      id: c.codigo, title: c.titulo, summary: c.resumen, detail: `${c.total_items} elementos`,
+      mode: c.editable ? 'Editable' : 'Solo lectura', action: c.editable ? 'Editar' : 'Ver',
+    };
+  },
 };
 
 /* ------------------------------------------------------------------ notificaciones */
