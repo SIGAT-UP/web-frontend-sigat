@@ -15,7 +15,16 @@ import { Q } from './Query';
 export default function PlanningDetail({ backTo, backLabel, title }: { backTo: string; backLabel: string; title: string }) {
   const { id = '' } = useParams(); const q = usePlanning(id); const lots = useLots(); const { user } = useAuth(); const nav = useNavigate(); const qc = useQueryClient(); const alerts = useAlerts();
   usePageMeta(title, backLabel.replace('Volver a ', ''));
-  const [modal, setModal] = useState<null | 'rechazar'>(null); const [reason, setReason] = useState(''); const [err, setErr] = useState('');
+  const [modal, setModal] = useState<null | 'rechazar'>(null); const [reason, setReason] = useState(''); const [err, setErr] = useState(''); const [downloading, setDownloading] = useState(false);
+  const descargar = async (archId: string | undefined, nombre: string) => {
+    if (!archId) { alerts.warn('Documento no disponible', 'La planeación no tiene un archivo asociado para descargar.'); return; }
+    setDownloading(true);
+    try {
+      const blob = await services.planning.downloadDocument(archId);
+      const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = nombre; a.click(); URL.revokeObjectURL(url);
+    } catch (e) { alerts.error('No se pudo descargar el documento', e instanceof Error ? e.message : String(e)); }
+    finally { setDownloading(false); }
+  };
   const respond = useMutation({
     mutationFn: (v: { d: 'Aceptada' | 'Rechazada'; r?: string }) => services.planning.respond(id, v.d, v.r),
     onSuccess: (p) => { qc.invalidateQueries({ queryKey: ['plannings'] }); qc.invalidateQueries({ queryKey: ['planning', id] }); setModal(null); if (p.status === 'Aceptada') alerts.success('Planeación aceptada', 'El agrónomo fue notificado.'); else alerts.warn('Planeación rechazada', 'El agrónomo verá tu motivo y podrá reprogramar.');
@@ -47,7 +56,7 @@ export default function PlanningDetail({ backTo, backLabel, title }: { backTo: s
           <h3 className="mb-2 text-[13px] font-bold">Documento de instrucciones</h3>
           {p.document ? (
             <div className="mb-5 flex items-center gap-3 rounded-[10px] border border-line bg-white p-3"><FileText className="text-info" size={26} /><div className="flex-1 text-[12px]"><div className="font-semibold text-ink-2">{p.document.name}</div><div className="text-[10px] text-ink-3">{p.document.size}</div></div>
-              <button aria-label="Descargar documento" onClick={() => alerts.info('Descarga no disponible', 'Se habilita al conectar el backend.')}><Download size={18} className="text-ink-2" /></button></div>
+              <button aria-label="Descargar documento" disabled={downloading} onClick={() => void descargar(p.document?.id, p.document?.name ?? 'documento')}><Download size={18} className="text-ink-2" /></button></div>
           ) : <p className="mb-5 text-[12px] text-ink-2">Sin documento adjunto.</p>}
           <h3 className="mb-2 text-[13px] font-bold">Observaciones</h3>
           <div className="mb-6 rounded-[10px] border border-line bg-white px-3 py-2.5 text-[12px] text-ink-2">{p.observations || 'Sin observaciones'}</div>

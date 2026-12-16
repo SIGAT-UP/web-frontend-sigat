@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Search, FileText } from 'lucide-react';
 import clsx from 'clsx';
-import { Button, Card, CardTitle, ErrorBox, Field, Input, Textarea, useAlerts } from '@/core/ui';
+import { Button, Card, CardTitle, ErrorBox, Field, Input, Select, Textarea, useAlerts } from '@/core/ui';
 import { BackLink } from '@/core/ui/PageHeader';
 import { usePageMeta } from '@/app/pageMeta';
 import { useLots } from '@/data/hooks';
@@ -84,12 +84,16 @@ export function NewPlanning() {
 /** Asignar planeación: lotes a un técnico durante un período. */
 export function AssignPlanning() {
   const nav = useNavigate(); usePageMeta('Asignar planeación', 'Planeación'); const lots = useLots(); const create = useCreate(() => nav('/agronomo/planeacion'));
-  const [rec, setRec] = useState(''); const [from, setFrom] = useState(todayIso()); const [to, setTo] = useState(addDaysIso(todayIso(), 7)); const recipients = useRecipients('tecnico'); const [sel, setSel] = useState<string[]>([]); const [obs, setObs] = useState(''); const [err, setErr] = useState('');
+  const plannings = useQuery({ queryKey: ['plannings'], queryFn: () => services.planning.list() });
+  const origins = (plannings.data ?? []).filter(p => p.kind === 'productor' && p.status === 'Aceptada');
+  const [rec, setRec] = useState(''); const [from, setFrom] = useState(todayIso()); const [to, setTo] = useState(addDaysIso(todayIso(), 7)); const recipients = useRecipients('tecnico'); const [sel, setSel] = useState<string[]>([]); const [originId, setOriginId] = useState(''); const [obs, setObs] = useState(''); const [err, setErr] = useState('');
+  const origin = origins.find(p => p.id === originId);
   const days = from && to ? Math.round((new Date(to).getTime() - new Date(from).getTime()) / 86400000) : 0;
   const save = () => {
-    if (!rec) return setErr('Selecciona al técnico.'); if (!from) return setErr('La fecha de inicio es obligatoria.');
+    if (!rec) return setErr('Selecciona al técnico.'); if (!originId) return setErr('Selecciona la planificación aceptada por el productor que origina la actividad.');
+    if (!from) return setErr('La fecha de inicio es obligatoria.');
     if (to && to < from) return setErr('La fecha final no puede ser anterior a la de inicio.'); if (!sel.length) return setErr('Selecciona al menos un lote.');
-    setErr(''); create.mutate({ kind: 'tecnico', recipientId: rec, date: from, dateEnd: to || undefined, lotIds: sel, observations: obs || undefined });
+    setErr(''); create.mutate({ kind: 'tecnico', recipientId: rec, date: from, dateEnd: to || undefined, lotIds: sel, originId, observations: obs || undefined });
   };
   const fmt = (d: string) => { const [y, m, dd] = d.split('-'); return `${dd} / ${m} / ${y}`; };
   return (
@@ -101,10 +105,17 @@ export function AssignPlanning() {
             <CardTitle>Datos de la asignación</CardTitle><p className="-mt-2 mb-4 text-[11px] text-ink-2">Los campos marcados con * son obligatorios.</p>
             <div className="space-y-4">
               <Recipients kind="tecnico" label="Técnico" value={rec} onChange={setRec} />
-              <div><div className="mb-1 text-[12px] font-semibold">Período</div><div className="grid max-w-md grid-cols-2 gap-3"><Field label="Fecha de inicio" required><Input type="date" value={from} min={todayIso()} onChange={e => setFrom(e.target.value)} /></Field><Field label="Fecha de finalización (opcional)"><Input type="date" value={to} min={from} onChange={e => setTo(e.target.value)} /></Field></div></div>
+              <Field label="Planificación aceptada de origen" required hint="La actividad del técnico debe derivar de una planeación que el productor ya aceptó.">
+                <Select value={originId} onChange={e => { setOriginId(e.target.value); setSel([]); }} disabled={plannings.isLoading}>
+                  <option value="">{plannings.isLoading ? 'Cargando planificaciones…' : origins.length ? 'Selecciona una planificación aceptada' : 'No hay planificaciones aceptadas del productor'}</option>
+                  {origins.map(p => <option key={p.id} value={p.id}>{p.activity} · {p.recipientName} · {p.date}</option>)}
+                </Select>
+              </Field>
+              {plannings.error && <ErrorBox error={plannings.error} />}
+              <div><div className="mb-1 text-[12px] font-semibold">Período</div><div className="grid max-w-md grid-cols-2 gap-3"><Field label="Fecha de inicio" required><Input type="date" value={from} min={origin?.date || todayIso()} onChange={e => setFrom(e.target.value)} /></Field><Field label="Fecha de finalización (opcional)"><Input type="date" value={to} min={from} max={origin?.dateEnd || undefined} onChange={e => setTo(e.target.value)} /></Field></div></div>
               <Field label="Lotes" required>
                 <div className="mb-1 text-right text-[10px] text-ink-3">{sel.length ? `${sel.length} seleccionado${sel.length > 1 ? 's' : ''}` : 'Ninguno seleccionado'}</div>
-                <div className="grid grid-cols-2 gap-2">{ls.map(l => { const on = sel.includes(l.id); return (
+                <div className="grid grid-cols-2 gap-2">{ls.filter(l => !origin || origin.lotIds.includes(l.id)).map(l => { const on = sel.includes(l.id); return (
                   <button type="button" key={l.id} aria-pressed={on} onClick={() => setSel(on ? sel.filter(x => x !== l.id) : [...sel, l.id])} className={clsx('flex items-center justify-between rounded-[10px] border px-3 py-2.5 text-[13px] font-medium', on ? 'border-brand bg-surface-tint' : 'border-line bg-white')}>{l.name}<span className={clsx('flex h-5 w-5 items-center justify-center rounded-full', on ? 'bg-brand text-white' : 'bg-surface-raised')}>{on && <Check size={12} />}</span></button>); })}</div>
               </Field>
               <Field label="Observaciones (opcional)"><Textarea rows={2} value={obs} onChange={e => setObs(e.target.value)} placeholder="Escribe aquí" /></Field>

@@ -42,7 +42,7 @@ export interface Lot {
   areaHa: number;
   scenario: TrappingScenario;
   status: string;          // "Vigilancia activa"
-  trapCodes: [string, string];  // ["54518-602-001","54518-602-004"]
+  trapCodes: string[];  // códigos ICA vigentes del lote
   trapsTotal: number;
   trapsRead: number;       // trampas leídas en el período
   lastVisit: string | null;
@@ -80,9 +80,11 @@ export interface LotControl {
 export type TrapStatus = 'Activa' | 'Inactiva' | 'En mantenimiento';
 export type TrapConfig = 'Correcta' | 'Revisar';
 export interface Trap {
+  id?: string;
   code: string; lotId: string; status: TrapStatus; lastReadingCaptures: number;
   observedAt: string; config: TrapConfig; sync: 'Sincronizada' | 'Revisar'; read: boolean;
   attractant?: string; type?: 'Jackson' | 'McPhail';
+  lat?: number; lng?: number;
   x: number; y: number; // posición esquemática en el mapa (porcentaje dentro del lote)
 }
 
@@ -111,9 +113,9 @@ export interface Planning {
   id: string; kind: PlanningKind; activity: string; date: string; dateEnd?: string; schedule?: string;
   recipientId: string; recipientName: string; recipientRole: 'productor' | 'técnico';
   createdById: string; createdByName: string; status: PlanningStatus;
-  rejectionReason?: string; respondedAt?: string; lotIds: string[]; document?: { name: string; size: string }; observations?: string;
+  rejectionReason?: string; respondedAt?: string; lotIds: string[]; document?: { id?: string; name: string; size: string }; observations?: string;
 }
-export interface NewPlanningInput { kind: PlanningKind; recipientId: string; date: string; dateEnd?: string; lotIds: string[]; activity?: string; documentName?: string; observations?: string; document?: File }
+export interface NewPlanningInput { kind: PlanningKind; recipientId: string; date: string; dateEnd?: string; lotIds: string[]; activity?: string; documentName?: string; observations?: string; document?: File; originId?: string }
 export interface Recipient { id: string; name: string; subtitle: string }
 
 /* ---------------------------------------------------------- autorreportes del productor (PW03/PW04) */
@@ -294,12 +296,25 @@ export interface AdminOverview {
 }
 
 export interface InspectionProgram {
-  farm: string; version: number; since: string; readingPeriodDays: number; inspectionCycle: string; verification: string;
-  resolution: string; imageProvider: string; scenarios: { name: string; from: string; to: string }[]; exportThreshold: string;
+  farm: string; version: number; since: string; readingPeriodDays: number;
+  resolution: string; imageProvider: string; scenarios: { id?: number; name: string; from: string; to: string }[]; exportThreshold: string;
   history: string;
+  predId?: number; distanceMinTraps?: number; cicloInicio?: string | null; cicloFin?: string | null;
+  retiId?: number | null; normId?: number | null; criteriosBpa?: number[]; motivoCambio?: string | null;
 }
+export interface TrapChoice { id: number; label: string; active: boolean }
+export interface TrapOptions {
+  tipos: TrapChoice[]; atrayentes: TrapChoice[]; estados: TrapChoice[];
+  vigencias: TrapChoice[]; tecnicos: TrapChoice[]; tecnicoPredioId: number | null;
+}
+export interface TrapCreateInput {
+  code: string; typeId: number; attractantId: number; lotId: string; date: string;
+  vigilanceId: number; technicianId: number; lat: number; lng: number; reference?: string;
+}
+export interface TrapUpdateInput { attractantId?: number; stateId?: number; technicianId?: number }
+/** Compatibilidad con el formulario anterior; se traduce en el repositorio. */
 export interface TrapInput { code: string; type: 'Jackson' | 'McPhail'; lotId: string; status: TrapStatus; attractant: string; config: TrapConfig }
-export interface LotInput { owner: string; crop: string; areaHa: number; status: string }
+export interface LotInput { name?: string; areaHa?: number; owner?: string; crop?: string; status?: string }
 export interface CatalogCard { id: string; title: string; summary: string; detail?: string; mode: 'Editable' | 'Solo lectura'; action: string }
 export interface SummaryData { lot: Lot; control: LotControl; kpis: { label: string; value: string; note?: string }[]; stats: { label: string; value: string }[] }
 

@@ -4,7 +4,7 @@
  */
 import type {
   SessionUser, Farm, Lot, LotControl, Trap, FieldRecord, ReviewAction, ActivityItem, HistoryEntry, Planning, NewPlanningInput, Recipient,
-  Application, Harvest, NewApplicationInput, NewHarvestInput, HarvestVersionInput, LotOption, MeasureUnit, ProductOption, ActivityEntry, ActivityFilters, OwnProfile, ProducerCrop, ProducerHomeSummary, LotStatus, ProducerPlanning, PlanningFilters, AppNotification, AppUser, NewUserInput, UpdateUserInput, UserFormOptions, UserFarmAssignment, NewFarmAssignmentInput, DeletePreview, DeleteResult, AuditEntry, AdminOverview, ImportReport, InspectionProgram, TrapInput, LotInput, CatalogCard,
+  Application, Harvest, NewApplicationInput, NewHarvestInput, HarvestVersionInput, LotOption, MeasureUnit, ProductOption, ActivityEntry, ActivityFilters, OwnProfile, ProducerCrop, ProducerHomeSummary, LotStatus, ProducerPlanning, PlanningFilters, AppNotification, AppUser, NewUserInput, UpdateUserInput, UserFormOptions, UserFarmAssignment, NewFarmAssignmentInput, DeletePreview, DeleteResult, AuditEntry, AdminOverview, ImportReport, InspectionProgram, TrapOptions, TrapCreateInput, TrapUpdateInput, LotInput, CatalogCard,
 } from '../models/types';
 
 export interface AuthRepository {
@@ -28,8 +28,10 @@ export interface LotRepository {
   traps(lotId?: string): Promise<Trap[]>;
   recentActivity(lotId: string): Promise<ActivityItem[]>;
   history(lotId: string): Promise<HistoryEntry[]>;
-  createTrap(input: TrapInput): Promise<Trap>;               // código oficial único, formato Divipola-ruta-número y paridad RN-005
-  updateTrap(code: string, input: Omit<TrapInput, 'code' | 'lotId' | 'type'>): Promise<Trap>;
+  trapOptions(lotId?: string): Promise<TrapOptions>;
+  createTrap(input: TrapCreateInput): Promise<Trap>;         // código oficial único, formato Divipola-ruta-número y paridad RN-005
+  updateTrap(idOrCode: string, input: TrapUpdateInput): Promise<Trap>;
+  relocateTrap(id: string, input: TrapCreateInput): Promise<Trap>;
   updateLot(id: string, input: LotInput): Promise<Lot>;
 }
 
@@ -47,6 +49,7 @@ export interface PlanningRepository {
   recipients(kind: 'productor' | 'tecnico'): Promise<Recipient[]>;
   create(input: NewPlanningInput): Promise<Planning>;
   respond(id: string, decision: 'Aceptada' | 'Rechazada', reason?: string): Promise<Planning>;
+  downloadDocument(archId: string): Promise<Blob>;
 }
 
 export interface ProducerRepository {
