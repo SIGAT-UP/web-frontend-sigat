@@ -3,12 +3,12 @@
  * Son relativas a `VITE_API_URL` (por defecto `/api/v1`) y coinciden con `contracts/openapi.json`
  * del backend (Swagger en `/api/v1/docs`).
  *
- * Estado del backend (29-oct-2026). Funcionan contra la base de datos: autenticación, usuarios
- * (`/usuarios…`, `/roles`), avisos (`/yo/notificaciones…`), `/yo/inicio`, `/yo/perfil`, `/yo/predios`,
- * catálogos y geografía de solo lectura. El resto existe en el contrato y responde 501
- * («Funcionalidad pendiente de implementar»); las pantallas muestran ese mensaje. El backend responde con nombres en español de la BD
- * (p. ej. `lote_id`, `pred_nombre`): al implementar cada módulo, la traducción a los tipos de
- * `models/types.ts` se escribe en `repositories.ts` (ver `toSessionUser` como ejemplo).
+ * Cierre (16-dic-2026): los módulos de usuarios, lotes, trampas, revisiones, planeación,
+ * productor, alertas y catálogos están implementados en el backend. Si algún endpoint
+ * devuelve 501 («Funcionalidad pendiente de implementar»), es un hallazgo a reportar,
+ * no un estado esperado. El backend responde con nombres en español de la BD
+ * (p. ej. `lote_id`, `pred_nombre`): la traducción a los tipos de `models/types.ts`
+ * vive en `repositories.ts` (ver `toSessionUser` como ejemplo).
  */
 const e = encodeURIComponent;
 
@@ -54,7 +54,7 @@ export const API = {
     harvestVersions: (registroId: string) => `/cosechas/${e(registroId)}/versiones`,
     history: '/actividad',
   },
-  admin: { overview: '/admin/resumen', audit: '/auditoria' },
+  admin: { overview: '/admin/resumen', audit: '/auditoria', importUsers: '/importaciones/usuarios' },
   users: '/usuarios',
   user: (id: string) => `/usuarios/${e(id)}`,
   userDeletion: (id: string) => `/usuarios/${e(id)}/eliminacion`,

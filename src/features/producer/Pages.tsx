@@ -12,7 +12,7 @@ import { fDate, fLong, fNumericTime, todayIso } from '@/core/utils/format';
 import { PQ } from './ProducerQuery';
 import { ChangePasswordCard } from '@/features/shared/ChangePassword';
 import type { ExportConcept, Harvest, PlanningStatus } from '@/data/models/types';
-import { CONTRAST_LABEL, KIND_LABEL, KIND_TABS, conceptLabel, conceptTone, cropKeys, fMtdExacto, isNotImplemented, stageText, STATUS_TABS, canRespond, historyFilters, historyKey, invalidateAfterResponse, planningKeys, validateRejection, type KindTab, type Period } from './views';
+import { CONTRAST_LABEL, KIND_LABEL, KIND_TABS, conceptLabel, conceptTone, cropKeys, fMtdExacto, stageText, STATUS_TABS, canRespond, historyFilters, historyKey, invalidateAfterResponse, planningKeys, validateRejection, type KindTab, type Period } from './views';
 import { ApiError } from '@/data/http/client';
 import { isoConZona, observacionDeFecha, operacionPara, type OperacionAlta } from '@/core/utils/registro';
 import {
@@ -36,9 +36,6 @@ const None = ({ children = 'Sin registro' }: { children?: string }) => <span cla
 /* ------------------------------------------------------------------ Inicio (PW01) */
 const ConceptBadge = ({ c }: { c: ExportConcept | null }) => <Badge tone={conceptTone(c)}>{conceptLabel(c)}</Badge>;
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
-/** /productor/cultivo responde 501 en `develop`: se informa sin tratarlo como un fallo de la pantalla. */
-const CultivoNoDisponible = () => <Notice tone="info" title="El resumen de tu cultivo aún no está disponible">El servidor todavía no ofrece esta información. Tus aplicaciones, cosechas, historial y planeaciones sí están disponibles.</Notice>;
-
 export function ProducerHome() {
   const farmName = useFarmName();
   usePageMeta('Inicio', withFarm(farmName, 'resumen de mi cultivo')); const { user } = useAuth(); const nav = useNavigate();
@@ -66,7 +63,7 @@ export function ProducerHome() {
         {tarjeta('Próxima cosecha esperada', hv, nextH ? fDate(nextH.expectedDate) : 'Sin registro', nextH ? `${fDec(nextH.expectedVolume)} ${nextH.unit} · ${nextH.lotLabel}` : 'Aún sin registrar')}
       </div>
       <Section title="Mis lotes" subtitle="Resultado de la última inspección oficial">
-        {isNotImplemented(crop.error) ? <CultivoNoDisponible /> : <PQ q={crop}>{c => (
+        <PQ q={crop}>{c => (
           <DataTable rows={c.lots} rowKey={l => l.id} noun="lotes" empty="Aún no tienes lotes registrados." columns={[
             { header: 'Lote', cell: l => <b>{l.name}</b> },
             { header: 'Moscas por trampa al día', cell: l => l.mtd == null ? <None>Sin lecturas</None> : <b>{fMtdExacto(l.mtd)}</b> },
@@ -75,7 +72,7 @@ export function ProducerHome() {
             { header: 'Última aplicación', cell: l => l.lastApplication ? fDate(l.lastApplication) : <None /> },
             { header: '', cell: l => <Link to={`/productor/estado/${l.id}`} className="text-[12px] font-semibold text-brand">Ver lote ›</Link> },
           ]} footnote="El concepto lo emite el sistema comparando el MTD de cada lote con el umbral oficial del programa de inspección." />
-        )}</PQ>}
+        )}</PQ>
       </Section>
       <Notice tone="info">Lo que registras tú (aplicaciones y cosecha) queda en tu historial como autoreporte y no cambia el resultado de la inspección oficial.</Notice>
       <Card>
@@ -99,7 +96,7 @@ export function MyCrop() {
   );
   return (
     <div className="space-y-4">
-      {isNotImplemented(q.error) ? <CultivoNoDisponible /> : <PQ q={q}>{c => (
+      <PQ q={q}>{c => (
         <>
           <Card><dl className="grid gap-3 text-[12px] md:grid-cols-3">
             <div><dt className="text-ink-2">Cultivo</dt><dd className="text-[15px] font-semibold">{c.crop ?? 'Sin especificar'}</dd></div>
@@ -122,7 +119,7 @@ export function MyCrop() {
               </Card>))}</div>
           )}
         </>
-      )}</PQ>}
+      )}</PQ>
       <p className="text-[10px] text-ink-3">Solo el técnico registra las visitas y las lecturas de trampas; tú registras tus aplicaciones y tu cosecha.</p>
     </div>
   );
@@ -136,7 +133,6 @@ export function LotState() {
   usePageMeta('Estado del lote', [q.data?.lotName, farmName].filter(Boolean).join(' · '));
   if (!lotId) {
     if (crop.isLoading) return <Loading />;
-    if (isNotImplemented(crop.error)) return <CultivoNoDisponible />;
     if (crop.error) return <ErrorBox error={crop.error} />;
     return <Notice tone="info">Aún no tienes lotes registrados.</Notice>;
   }
@@ -496,8 +492,6 @@ export function Profile() {
   const cultivo = useCrop();
   const apps = useApps(); const hv = useHarvests();
   const cuenta = (n: number | undefined) => (n == null ? '—' : `${n} registro${n === 1 ? '' : 's'}`);
-  // /productor/cultivo responde 501 en `develop` hasta que se publique el backend del Sprint 5.
-  const cultivoNoDisponible = isNotImplemented(cultivo.error);
   const vigilancia = cultivo.data ? (cultivo.data.surveillanceActive ? 'Activa (algún lote con periodo de trampeo abierto)' : 'Sin periodo de trampeo abierto') : cultivo.isLoading ? 'Cargando…' : 'No disponible';
   return (
     <div className="space-y-4"><BackLink to="/productor/inicio">Volver</BackLink>
@@ -511,7 +505,7 @@ export function Profile() {
           ['Última actualización', p.updatedAt ? fNumericTime(p.updatedAt) : '—'],
         ]} />}</PQ></Section>
         <Section title="Mi cultivo">
-          {!!cultivo.error && !cultivoNoDisponible && <div className="mb-2"><ErrorBox error={cultivo.error} /></div>}
+          {!!cultivo.error && <div className="mb-2"><ErrorBox error={cultivo.error} /></div>}
           <DescriptionList rows={[
             ['Predio', farmName || '—'],
             ['Cultivo', cultivo.data?.crop ?? '—'],
@@ -520,7 +514,6 @@ export function Profile() {
             ['Mis aplicaciones registradas', apps.isError ? 'No disponible' : cuenta(apps.data?.length)],
             ['Mis cosechas', hv.isError ? 'No disponible' : cuenta(hv.data?.length)],
           ]} />
-          {cultivoNoDisponible && <p className="mt-2 text-[10px] text-ink-3">El resumen del cultivo aún no está disponible en el servidor.</p>}
         </Section>
       </div>
       {user?.mustChangePassword && (

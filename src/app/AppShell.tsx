@@ -25,6 +25,7 @@ export const MENU: Record<string, Item[]> = {
   ADMIN: [
     { to: '/admin/inicio', label: 'Inicio', icon: Home }, { to: '/admin/usuarios', label: 'Usuarios', icon: Users },
     { to: '/admin/cartografia', label: 'Cartografía', icon: Leaf }, { to: '/admin/auditoria', label: 'Auditoría', icon: ScrollText },
+    { to: '/admin/catalogos', label: 'Catálogos', icon: Box }, { to: '/admin/importaciones', label: 'Importación masiva', icon: FileBarChart },
     { to: '/admin/notificaciones', label: 'Notificaciones', icon: Bell },
   ],
   PRODUCTOR: [

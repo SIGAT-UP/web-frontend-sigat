@@ -283,6 +283,9 @@ export interface UserFormOptions { centers: Option[]; municipalities: Option[] }
 export interface DeletePreview { hasActivity: boolean; outcome: 'eliminado' | 'dado_de_baja'; explanation: string }
 export interface DeleteResult { outcome: 'eliminado' | 'dado_de_baja'; message: string }
 export interface AuditEntry { at: string; user: string; action: string; entity: string; type: 'Usuarios' | 'Predio' | 'Sistema' | 'Registros' | 'Trampas' | 'Configuración' }
+/** QA-14: resultado de una carga masiva de usuarios desde CSV. */
+export interface ImportError { row: number; field: string; message: string }
+export interface ImportReport { total: number; created: number; errors: ImportError[] }
 export interface AdminOverview {
   activeUsers: number; roles: number; traps: number; farms: number;
   system: { label: string; value: string; tone: 'ok' | 'warn' }[];
