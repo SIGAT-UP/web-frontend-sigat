@@ -33,6 +33,7 @@ export const API = {
   lotActivity: (id: string) => `/lotes/${e(id)}/actividad-reciente`,
   lotHistory: (id: string) => `/lotes/${e(id)}/historial`,
   traps: '/trampas',                                        // GET ?lote_id= · POST NuevaTrampa
+  trapOptions: '/trampas/opciones',                         // GET ?lote_id= · catálogos y técnicos
   trap: (id: string) => `/trampas/${e(id)}`,                // PATCH por tram_id
   trapByCode: (code: string) => `/trampas/codigo/${e(code)}`,
   reviews: '/revisiones',
@@ -41,6 +42,7 @@ export const API = {
   readingCorrections: (registroId: string) => `/lecturas/${e(registroId)}/correcciones`,
   readingCancellations: (registroId: string) => `/lecturas/${e(registroId)}/anulaciones`,
   files: '/archivos',                                       // POST metadatos → URL firmada (documentos, fotos)
+  fileContent: (id: string) => `/archivos/${e(id)}/contenido`,
   plannings: '/planificaciones',
   planning: (id: string) => `/planificaciones/${e(id)}`,
   planningRecipients: '/planificaciones/destinatarios',    // GET ?tipo=productor|tecnico

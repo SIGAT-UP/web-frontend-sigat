@@ -38,8 +38,7 @@ export function CartographyEdit() {
     if (predio) setF(predio); else if (q.data) setErr('No se encontró el predio solicitado.');
   }, [q.data, id]);
   const m = useMutation({ mutationFn: () => services.admin.updateFarm(f!), onSuccess: () => { qc.invalidateQueries({ queryKey: ['farms'] }); qc.invalidateQueries({ queryKey: ['farm'] }); qc.invalidateQueries({ queryKey: ['audit'] }); toast('Predio actualizado.'); nav('/admin/cartografia'); } });
-  const save = () => { if (!f!.name.trim()) return setErr('El nombre del predio es obligatorio.'); if (f!.lotCount !== null && (!Number.isInteger(f!.lotCount) || f!.lotCount < 1)) return setErr('La cantidad de lotes debe ser un entero mayor que 0.'); if (f!.extensionHa !== null && f!.extensionHa <= 0) return setErr('La extensión debe ser mayor que 0.'); setErr(''); m.mutate(); };
-  const txt = (k: 'code' | 'municipality' | 'department' | 'responsible') => ({ value: f?.[k] ?? '', placeholder: 'Sin definir', onChange: (e: { target: { value: string } }) => setF({ ...f!, [k]: e.target.value || null }) });
+  const save = () => { if (!f!.name.trim()) return setErr('El nombre del predio es obligatorio.'); if (f!.extensionHa !== null && f!.extensionHa <= 0) return setErr('La extensión debe ser mayor que 0.'); setErr(''); m.mutate(); };
   return (
     <div>
       <BackLink to="/admin/cartografia">Volver a predios</BackLink>
@@ -49,14 +48,19 @@ export function CartographyEdit() {
             <div className="space-y-3">
               <Field label="Nombre del predio"><Input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></Field>
               <Field label="Extensión (ha)"><Input type="number" min={0} step="0.1" placeholder="Sin definir" value={f.extensionHa ?? ''} onChange={e => setF({ ...f, extensionHa: e.target.value === '' ? null : Number(e.target.value) })} /></Field>
-              <Field label="Cantidad de lotes"><Input type="number" min={1} value={f.lotCount ?? ''} onChange={e => setF({ ...f, lotCount: e.target.value === '' ? null : Number(e.target.value) })} /></Field>
-              <Field label="Código del predio"><Input {...txt('code')} /></Field><Field label="Municipio"><Input {...txt('municipality')} /></Field>
-              <Field label="Departamento"><Input {...txt('department')} /></Field><Field label="Responsable"><Input {...txt('responsible')} /></Field>
+              <Field label="Código del predio"><Input value={f.code ?? ''} placeholder="Sin definir" onChange={e => setF({ ...f, code: e.target.value || null })} /></Field>
+              <div className="rounded-[10px] border border-line bg-surface p-3 text-[12px] text-ink-2">
+                <div><b>Cantidad de lotes:</b> {f.lotCount ?? 'Sin definir'}</div>
+                <div><b>Municipio:</b> {f.municipality ?? 'Sin definir'}</div>
+                <div><b>Departamento:</b> {f.department ?? 'Sin definir'}</div>
+                <div><b>Responsable:</b> {f.responsible ?? 'Sin definir'}</div>
+                <p className="mt-1 text-[10px] text-ink-3">La cantidad de lotes se deriva de los lotes del predio; municipio, departamento y responsable se gestionan en la configuración del predio/programa.</p>
+              </div>
               {(err || m.error) && <ErrorBox error={err ? new Error(err) : m.error} />}
               <div className="flex justify-center gap-3 pt-2"><Button disabled={m.isPending} onClick={save}>Guardar cambios</Button><Button variant="secondary" onClick={() => nav('/admin/cartografia')}>Cancelar</Button></div>
             </div></Card>
           <Card><CardTitle>Esquema de referencia</CardTitle>
-            <div className="relative aspect-[16/10] rounded-xl border border-line bg-surface">{lots.data?.map(l => <span key={l.id} style={{ left: `${l.shape.x}%`, top: `${l.shape.y}%`, width: `${l.shape.w}%`, height: `${l.shape.h}%` }} className="absolute rounded-[6px] border-2 border-brand/70 p-2 text-[10px] font-medium">{l.name}</span>)}</div>
+            <div className="relative aspect-[16/10] rounded-xl border border-line bg-surface">{lots.data?.map(l => <span key={l.id} style={{ left: `${l.shape?.x ?? 5}%`, top: `${l.shape?.y ?? 5}%`, width: `${l.shape?.w ?? 90}%`, height: `${l.shape?.h ?? 90}%` }} className="absolute rounded-[6px] border-2 border-brand/70 p-2 text-[10px] font-medium">{l.name}</span>)}</div>
             <p className="mt-2 text-[10px] text-ink-3">Esquema sin coordenadas reales. Los contornos y las trampas no se editan en esta vista.</p></Card>
         </div>
       )}

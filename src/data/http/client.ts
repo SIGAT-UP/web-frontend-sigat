@@ -59,7 +59,10 @@ export const UNAUTHORIZED_EVENT = 'sigat:unauthorized';
 
 /* ------------------------------------------------------------------ peticiones */
 type Query = Record<string, string | number | boolean | null | undefined>;
-interface RequestOptions { query?: Query; body?: unknown; auth?: boolean; signal?: AbortSignal; retried?: boolean }
+interface RequestOptions {
+  query?: Query; body?: unknown; auth?: boolean; signal?: AbortSignal; retried?: boolean;
+  rawBody?: { data: BodyInit; contentType: string };
+}
 
 const REFRESH_PATH = '/auth/refresco';
 let refreshing: Promise<boolean> | null = null;
@@ -133,7 +136,10 @@ async function request<T>(method: string, path: string, opts: RequestOptions = {
   if (token) headers.Authorization = `Bearer ${token}`;
 
   let body: BodyInit | undefined;
-  if (opts.body instanceof FormData) body = opts.body;
+  if (opts.rawBody) {
+    headers['Content-Type'] = opts.rawBody.contentType;
+    body = opts.rawBody.data;
+  } else if (opts.body instanceof FormData) body = opts.body;
   else if (opts.body !== undefined) { headers['Content-Type'] = 'application/json'; body = JSON.stringify(opts.body); }
 
   const timeout = new AbortController();
@@ -169,10 +175,26 @@ async function request<T>(method: string, path: string, opts: RequestOptions = {
   return (text ? data : undefined) as T;
 }
 
+async function requestBlob(path: string, query?: Query): Promise<Blob> {
+  const url = buildUrl(path, query);
+  const headers: Record<string, string> = { Accept: 'application/octet-stream' };
+  const token = tokenStore.get();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  let res = await fetch(url, { method: 'GET', headers, credentials: 'include' });
+  if (res.status === 401 && token && await refreshSession()) {
+    headers.Authorization = `Bearer ${tokenStore.get() ?? ''}`;
+    res = await fetch(url, { method: 'GET', headers, credentials: 'include' });
+  }
+  if (!res.ok) throw new ApiError(errorMessage(res.status, null), res.status);
+  return res.blob();
+}
+
 export const http = {
   get: <T>(path: string, query?: Query, signal?: AbortSignal) => request<T>('GET', path, { query, signal }),
-  post: <T>(path: string, body?: unknown, opts?: Omit<RequestOptions, 'body'>) => request<T>('POST', path, { ...opts, body }),
+  getBlob: (path: string, query?: Query) => requestBlob(path, query),
+  post: <T>(path: string, body?: unknown, opts?: Omit<RequestOptions, 'body' | 'rawBody'>) => request<T>('POST', path, { ...opts, body }),
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, { body }),
+  putRaw: <T>(path: string, data: BodyInit, contentType: string) => request<T>('PUT', path, { rawBody: { data, contentType } }),
   patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, { body }),
   delete: <T>(path: string) => request<T>('DELETE', path),
   /** Intenta recuperar la sesión con la cookie de refresco (p. ej. al abrir la app). */

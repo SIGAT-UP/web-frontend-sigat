@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Button, Card, CardTitle, Badge, ErrorBox, Field, Input, Modal, Select, useToast } from '@/core/ui';
+import { Button, Card, CardTitle, Badge, ErrorBox, Field, Input, Modal, useToast } from '@/core/ui';
 import { services } from '@/data/services';
 import type { Lot } from '@/data/models/types';
 import { usePageMeta } from '@/app/pageMeta';
@@ -57,17 +57,21 @@ function LotInfoView({ lotId }: { lotId: string }) {
 }
 
 function EditLot({ lot, onClose, onDone }: { lot: Lot; onClose: () => void; onDone: () => void }) {
-  const [f, setF] = useState({ owner: lot.owner, crop: lot.crop, areaHa: String(lot.areaHa), status: lot.status }); const [err, setErr] = useState('');
-  const m = useMutation({ mutationFn: () => services.lots.updateLot(lot.id, { ...f, areaHa: Number(f.areaHa.replace(',', '.')) }), onSuccess: onDone });
+  const [f, setF] = useState({ name: lot.name, areaHa: String(lot.areaHa) }); const [err, setErr] = useState('');
+  const m = useMutation({ mutationFn: () => services.lots.updateLot(lot.id, { name: f.name.trim(), areaHa: Number(f.areaHa.replace(',', '.')) }), onSuccess: onDone });
   return (
     <Modal open onClose={onClose} title="Editar información" subtitle={lot.name}>
       <div className="space-y-3">
-        <Field label="Propietario"><Input value={f.owner} onChange={e => setF({ ...f, owner: e.target.value })} /></Field>
-        <Field label="Cultivo"><Input value={f.crop} onChange={e => setF({ ...f, crop: e.target.value })} /></Field>
+        <Field label="Nombre del lote"><Input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></Field>
         <Field label="Área (ha)"><Input inputMode="decimal" value={f.areaHa} onChange={e => setF({ ...f, areaHa: e.target.value })} /></Field>
-        <Field label="Estado"><Select value={f.status} onChange={e => setF({ ...f, status: e.target.value })}>{[...new Set(['Vigilancia activa', 'Vigilancia suspendida', lot.status])].map(s => <option key={s}>{s}</option>)}</Select></Field>
+        <div className="rounded-[10px] border border-line bg-surface p-3 text-[12px] text-ink-2">
+          <div><b>Propietario:</b> {lot.owner || '—'}</div>
+          <div><b>Cultivo:</b> {lot.crop || '—'}</div>
+          <div><b>Estado:</b> {lot.status}</div>
+          <p className="mt-1 text-[10px] text-ink-3">El propietario y el cultivo se derivan del predio y del catálogo de especies; se editan en el predio.</p>
+        </div>
         {(err || m.error) && <ErrorBox error={err ? new Error(err) : m.error} />}
-        <Button block disabled={m.isPending} onClick={() => { if (!(Number(f.areaHa.replace(',', '.')) > 0)) return setErr('El área debe ser mayor que 0.'); setErr(''); m.mutate(); }}>Guardar cambios</Button>
+        <Button block disabled={m.isPending} onClick={() => { if (!f.name.trim()) return setErr('El nombre del lote es obligatorio.'); if (!(Number(f.areaHa.replace(',', '.')) > 0)) return setErr('El área debe ser mayor que 0.'); setErr(''); m.mutate(); }}>Guardar cambios</Button>
         <Button block variant="secondary" onClick={onClose}>Cancelar</Button>
       </div>
     </Modal>

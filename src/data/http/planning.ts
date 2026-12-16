@@ -23,6 +23,7 @@ export interface ApiPlanificacion {
   usua_id_respuesta: number | null; respondio: string | null;
   lote_ids: number[]; lotes: string[]; lotes_descripcion?: string[];
   documento?: string | null; documento_bytes?: number | null;
+  arch_id_documento?: string | null;
   plan_id_origen: string | null;
 }
 
@@ -57,7 +58,7 @@ export function toPlanning(p: ApiPlanificacion): ProducerPlanning {
     rejectionReason: p.plan_motivo_rechazo ?? undefined,
     respondedAt: p.plan_respondida_en ?? undefined,
     lotIds: p.lote_ids.map(String), lotNames: nombres,
-    document: p.documento ? { name: p.documento, size: tamano(p.documento_bytes) } : undefined,
+    document: p.documento ? { id: p.arch_id_documento ?? undefined, name: p.documento, size: tamano(p.documento_bytes) } : undefined,
     observations: p.plan_observaciones ?? undefined,
     responseNote: p.plan_observacion_respuesta ?? undefined,
     respondedBy: p.respondio ?? undefined,

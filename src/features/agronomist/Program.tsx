@@ -5,7 +5,7 @@ import { Check } from 'lucide-react';
 import { Badge, Button, Card, CardTitle, ErrorBox, Field, Input, Modal, Select, useToast } from '@/core/ui';
 import { usePageMeta } from '@/app/pageMeta';
 import { services } from '@/data/services';
-import { addDaysIso, fDate, todayIso } from '@/core/utils/format';
+import { addDaysIso, todayIso } from '@/core/utils/format';
 import { Q } from '@/features/shared/Query';
 import type { InspectionProgram } from '@/data/models/types';
 
@@ -14,7 +14,14 @@ export default function Program() {
   const q = useQuery({ queryKey: ['program'], queryFn: () => services.program.get() }); const qc = useQueryClient(); const toast = useToast();
   const [form, setForm] = useState<InspectionProgram | null>(null); const [modal, setModal] = useState(false); const [since, setSince] = useState(() => addDaysIso(todayIso(), 1)); const [err, setErr] = useState('');
   useEffect(() => { if (q.data) setForm(q.data); }, [q.data]);
-  const save = useMutation({ mutationFn: () => services.program.saveNewVersion(form!, fDate(since)), onSuccess: () => { qc.invalidateQueries({ queryKey: ['program'] }); qc.invalidateQueries({ queryKey: ['audit'] }); setModal(false); toast('Programa guardado como nueva versión.'); } });
+  const save = useMutation({ mutationFn: () => services.program.saveNewVersion(form!, since), onSuccess: () => { qc.invalidateQueries({ queryKey: ['program'] }); qc.invalidateQueries({ queryKey: ['audit'] }); setModal(false); toast('Programa guardado como nueva versión.'); } });
+  const guardarVersion = () => {
+    if (!since) return setErr('Indica desde cuándo rige.');
+    const inicio = form?.cicloInicio ?? null; const fin = form?.cicloFin ?? null;
+    if ((inicio == null) !== (fin == null)) return setErr('Indica el inicio y el fin del ciclo, o deja ambos vacíos.');
+    if (inicio && fin && fin < inicio) return setErr('El fin del ciclo no puede ser anterior al inicio.');
+    setErr(''); save.mutate();
+  };
   return (
     <Q q={q}>{prog => form && (
       <div className="space-y-4">
@@ -23,9 +30,12 @@ export default function Program() {
           <Card><CardTitle>Lectura y registro</CardTitle>
             <div className="space-y-3">
               <Field label="Período de lectura de trampas" hint="Manual ICA: 7 + 14 días (RF-002)"><Select value={form.readingPeriodDays} onChange={e => setForm({ ...form, readingPeriodDays: Number(e.target.value) })}>{[7, 14].map(d => <option key={d} value={d}>{d} días</option>)}</Select></Field>
-              <Field label="Ciclo de inspección"><Input value={form.inspectionCycle} placeholder="Sin definir" onChange={e => setForm({ ...form, inspectionCycle: e.target.value })} /></Field>
-              <Field label="Verificación al registrar"><Select value={form.verification} onChange={e => setForm({ ...form, verification: e.target.value })}><option>Advertencia, no bloquea</option><option>Bloquea el registro</option></Select></Field>
-              <Field label="Retícula (resolución)" hint="Por definir · más de 60 m"><Input value={form.resolution} placeholder="Por definir · más de 60 m" onChange={e => setForm({ ...form, resolution: e.target.value })} /></Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Inicio del ciclo" hint="Opcional · junto con el fin"><Input type="date" value={form.cicloInicio ?? ''} onChange={e => setForm({ ...form, cicloInicio: e.target.value || null })} /></Field>
+                <Field label="Fin del ciclo" hint="Opcional · igual o posterior al inicio"><Input type="date" value={form.cicloFin ?? ''} min={form.cicloInicio ?? undefined} onChange={e => setForm({ ...form, cicloFin: e.target.value || null })} /></Field>
+              </div>
+              <Field label="Verificación al registrar" hint="Comportamiento fijo del servidor"><Input value="Advertencia, no bloquea" readOnly /></Field>
+              <Field label="Retícula (resolución)" hint="Se define al crear la retícula del predio"><Input value={form.resolution || 'Sin definir'} readOnly /></Field>
               <Field label="Proveedor de imagen"><Input value={form.imageProvider} placeholder="Sin definir" onChange={e => setForm({ ...form, imageProvider: e.target.value })} /></Field>
             </div></Card>
           <Card><CardTitle>Umbral y escenarios de trampeo</CardTitle>
@@ -42,13 +52,13 @@ export default function Program() {
         <Card className="flex items-center justify-between"><div><div className="text-[13px] font-semibold">Checklist de buenas prácticas</div><p className="text-[11px] text-ink-2">Trampas y atrayentes, plagas y enfermedades, productos fitosanitarios y cosecha. Catálogo RF-005.</p></div><Link to="/agronomo/catalogos" className="text-[12px] font-semibold text-brand">Ir a Catálogos ›</Link></Card>
         <div className="flex items-center justify-between gap-4">
           <p className="text-[10px] text-ink-3">Guardar crea la versión v{prog.version + 1} con fecha de vigencia. Los períodos ya calculados conservan la versión con la que se interpretaron (RN-003, ADR-050).<br />Historial: {prog.history.split('\n')[0]}</p>
-          <div className="flex gap-2"><Button onClick={() => setModal(true)}>Guardar como versión v{prog.version + 1}</Button><Button variant="secondary" onClick={() => setForm(prog)}>Descartar</Button></div>
+          <div className="flex gap-2"><Button onClick={() => { setErr(''); setModal(true); }}>Guardar como versión v{prog.version + 1}</Button><Button variant="secondary" onClick={() => setForm(prog)}>Descartar</Button></div>
         </div>
         <Modal open={modal} onClose={() => setModal(false)} icon={<Check size={20} />} title={`¿Guardar como versión v${prog.version + 1}?`} subtitle={`Programa de inspección · ${prog.farm}`}>
           <Field label="Vigente desde"><Input type="date" value={since} min={todayIso()} onChange={e => setSince(e.target.value)} /></Field>
           <p className="mt-2 text-[11px] text-ink-2">Los períodos ya calculados conservan la versión v{prog.version} (RN-003, ADR-050).</p>
           {(err || save.error) && <div className="mt-3"><ErrorBox error={err ? new Error(err) : save.error} /></div>}
-          <div className="mt-4 space-y-2"><Button block disabled={save.isPending} onClick={() => since ? save.mutate() : setErr('Indica desde cuándo rige.')}>Guardar versión v{prog.version + 1}</Button><Button block variant="secondary" onClick={() => setModal(false)}>Cancelar</Button></div>
+          <div className="mt-4 space-y-2"><Button block disabled={save.isPending} onClick={guardarVersion}>Guardar versión v{prog.version + 1}</Button><Button block variant="secondary" onClick={() => setModal(false)}>Cancelar</Button></div>
         </Modal>
       </div>
     )}</Q>
