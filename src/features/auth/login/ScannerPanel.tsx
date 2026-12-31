@@ -36,7 +36,6 @@ export default function ScannerPanel() {
           <div className="sg-brand__tile"><img src={isotipo} alt="" width={52} height={52} /></div>
           <div className="sg-brand__text">
             <span className="sg-wordmark">SIGAT<span className="sg-wordmark__dot" aria-hidden="true" /></span>
-            <span className="sg-brand__org">Instituto Colombiano Agropecuario</span>
           </div>
         </div>
         <span ref={coordsRef} className="sg-coords" aria-hidden="true">X 0000 · Y 0000</span>
